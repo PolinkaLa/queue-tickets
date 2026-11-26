@@ -1,4 +1,5 @@
-import { kv } from '@vercel/kv';
+import { Redis } from '@upstash/redis';
+const redis = Redis.fromEnv();
 
 export default async function handler(request, response) {
   // Разрешаем CORS, чтобы фронтенд мог вызывать
@@ -14,7 +15,7 @@ export default async function handler(request, response) {
 
   // Получить список очереди
   if (method === 'GET') {
-    const tickets = (await kv.get('queue:tickets')) || [];
+    const tickets = (await redis.get('queue:tickets')) || [];
     return response.status(200).json({ tickets });
   }
 
@@ -23,7 +24,7 @@ export default async function handler(request, response) {
     const { category, categoryName, prefix, color } = body;
 
     // Генерируем порядковый номер для этой категории
-    const seq = await kv.incr(`queue:seq:${category}`);
+    const seq = await redis.incr(`queue:seq:${category}`);
     const number = `${prefix}-${String(seq).padStart(3, '0')}`;
 
     const ticket = {
@@ -36,9 +37,9 @@ export default async function handler(request, response) {
     };
 
     // Добавляем в список очереди
-    const tickets = (await kv.get('queue:tickets')) || [];
+    const tickets = (await redis.get('queue:tickets')) || [];
     tickets.push(ticket);
-    await kv.set('queue:tickets', tickets);
+    await redis.set('queue:tickets', tickets);
 
     return response.status(201).json({ ticket });
   }
@@ -46,9 +47,9 @@ export default async function handler(request, response) {
   // Вызвать (удалить) талон
   if (method === 'DELETE') {
     const { id } = query;
-    let tickets = (await kv.get('queue:tickets')) || [];
+    let tickets = (await redis.get('queue:tickets')) || [];
     tickets = tickets.filter((t) => t.id !== id);
-    await kv.set('queue:tickets', tickets);
+    await redis.set('queue:tickets', tickets);
     return response.status(200).json({ ok: true });
   }
 
